@@ -1,0 +1,213 @@
+# actuator_controller の設定（G474_robomas_controller、プロトコル v3）
+# ロボットのアクチュエータの設定（名前・ギア比・PID・リミットなど）はすべてこのファイルに書く。
+# 使うものだけ書けばよい（書かない項目は既定値、書かないアクチュエータは enable: false）。
+# 実数のパラメータには必ず小数点を付ける（1 ではなく 1.0）。
+#
+#   robomasK  (K = 1〜16)  ロボマス。1〜8 = CAN1 の ESC ID 1〜8、9〜16 = CAN2 の ESC ID 1〜8
+#   iwashiK   (K = 1〜16)  鰯（iwashi1 モータ基板。BLDC・ブラシ付き）。番号 K と基板番号は別（board で指定）
+# name はすべてのアクチュエータで重ならないようにする（指令・joint_states で使う）。
+# 鰯の CAN の仕様：iwashi1/docs/can_protocol.md
+#
+# ==== robomasK（ロボマス）の項目 ====
+# モーターの種類（M3508 / M2006）は基板が自動で判別する（C610 は温度が 0）
+# 値は関節（ロータ ÷ gear）の値。「0 = 既定」の項目は、基板がモーターの種類と gear から決める
+#
+# ---- 項目 ----
+# enable             使う（false のモーターには指令できず、joint_states にも出ない）
+# name               指令（MotorCommand.name）・joint_states・軌道で使う名前。重ならないように
+# gear               ロータ回転数 ÷ 関節回転数。1.0 = ロータ、M3508 の減速機の出力軸 19.2032（3591/187）、M2006 36.0
+# invert             回転方向を逆にする
+# offset_deg         関節の位置 = 方向 × ロータ回転 / gear + offset（基板が最初に読んだロータ位置が 0）
+# pos_min_deg / pos_max_deg   ソフトリミット。min < max のときだけ有効（ホーミングするモーターは原点が決まってから）
+# vel_max_rpm        速度の上限。0 = 無負荷最大（ロータ M3508 10000 / M2006 20000 rpm ÷ gear）
+#                    M2006 で位置を使うなら 12000 ÷ gear 以下にする（フィードバック 500 Hz では、ロータが 15000 rpm を超えると位置がずれる）
+# acc_max_rpm_s      加速度の上限（停止・速度指令の変化）。0 = 既定（ロータ M3508 約 55000 / M2006 約 103000 rpm/s ÷ gear）
+# cur_max_ma         電流の上限。0 = ESC の最大（C620 20000 / C610 10000 mA）
+# follow_err_deg     位置の参照との差がこれを超えたら異常（FOLLOWING）で OFF。0 = 見ない
+# temp_max           これ以上の温度 [degC] で異常（OVERTEMP）で OFF。0 = 見ない（C610 は温度を送らない）
+# stream_timeout_ms  電流・速度の指令が途切れてから止めるまで（電流 → OFF、速度 → HOLD）
+# custom_gains       true で gains を送る。false なら基板の既定ゲイン（種類と gear に合わせて自動）
+# gains.*            SI 単位、関節の値。下の値は M3508 の既定ゲインを各 gear に換算したもの（M2006 の既定とは違う）
+#   pos_kp [1/s]  pos_ki [1/s^2]  pos_kd [-]  pos_i_max [rad/s]  vel_ff [-]
+#   vel_kp [A/(rad/s)]  vel_ki [A/rad]  vel_kd [A/(rad/s^2)]  vel_i_max [A]
+# homing.method      none：しない / hard_stop：突き当てまで回して原点を取る / here：今の位置を原点にする
+# homing.auto        DRIVE になったとき、原点が決まっていなければ自動でホーミングする（false なら ~/home サービスで開始）
+# homing.required    原点が決まるまで位置指令・軌道を受け付けない
+# homing.direction   hard_stop：突き当ての向き（+1 / -1）
+# homing.speed_rpm   hard_stop：突き当てへ向かう速度。after_move の移動速度にも使う
+# homing.current_ma  hard_stop：ホーミング中の電流の上限（突き当てを押す力）
+# homing.detect_ms   hard_stop：速度が speed_rpm の 25 % 未満になってこの時間たったら突き当てとみなす
+# homing.timeout_s   hard_stop：この時間で突き当てが見つからなければ失敗（OFF）
+# homing.position_deg  原点を取った場所（突き当て / 今の位置）の位置
+# homing.after_move / after_position_deg  原点を取ったあと、この位置へ動く（false なら HOLD）
+# 非常停止スイッチを押す・基板の再起動・USB の抜き差しで原点は失われ、もう一度ホーミングが必要になる
+#
+# ==== iwashiK（鰯）の項目 ====  値は出力軸の値（電流・電圧はモータの値）
+# enable / name      robomasK と同じ
+# bus / board        つないだ CAN（1〜3）と、基板番号（1〜16。基板のはんだジャンパで決まる）
+#
+# ---- 基板の設定値 ----
+# 書いた項目だけを、つながるたびに基板へ送る（基板の RAM。Flash は変えない）。
+# 書かない項目は基板の Flash の値のまま（DK パネルで調整して保存した値など）。1 と 1.0 のどちらでもよい。
+# cur_limit [A]  cur_kp [V/A]  cur_ki [V/(A s)]  volt_max [V]
+# spd_kp [A/rpm]  spd_ki [A/(rpm s)]  vel_max [rpm]  acc_max [rpm/s]
+# pos_kp [rpm/deg]  pos_ki [rpm/(deg s)]  pos_limit_en（1 でソフトリミット有効）  pos_min / pos_max [deg]
+# cmd_timeout_ms     電流・速度・電圧の指令が途切れてから基板が OFF にするまで（50〜10000。書かなければ 100）
+# state_period_ms    状態の送信周期（1〜50。書かなければ 10）
+#
+# 次の項目は基板の再起動が必要なので、自動では書かない。基板の値と違う間は動作の指令を受け付けない。
+# モーターを OFF にして ~/save_iwashi を呼ぶと、書き込み・Flash への保存・再起動まで行う。
+# enc_cpr（モータ 1 回転のカウント、4 逓倍後）  enc_dir（±1）  pole_pairs  motor_kv [rpm/V]
+# gear（モータの回転数 ÷ 出力軸の回転数）  out_dir（±1）
+#
+# ---- homing.* ----  robomasK と同じ。違うのは次の点
+# homing.method      hard_stop は鰯の突き当て原点出しを使う（壁の検出は基板が行う。detect_ms はない）
+# homing.current_ma  壁に押し当てる電流。コギングや摩擦で止まらない大きさにする（速度は 100 rpm 以上がおすすめ）
+# 非常停止（スイッチ・~/emergency・このノードの停止）のたびに原点は失われ、もう一度ホーミングが必要になる。
+#
+# DRIVE でなくなる（非常停止・スタートスイッチ OFF・ホストとの通信断）と、ロボマスも鰯も OFF になる。
+actuator_controller:
+  ros__parameters:
+    port_name: "/dev/actuator_controller"
+    command_timeout_ms: 500   # 電流・速度・電圧 の指令が来なくなってから再送をやめるまで [ms]（0 = やめない）
+    stream_period_ms: 20      # 電流・速度・電圧 の指令を基板へ再送する周期 [ms]（stream_timeout_ms より短く）
+    status_display: true      # 端末に状態表を表示する
+
+    # ---- ロボマス
+    # robomas1：CAN1 ESC ID 1
+    robomas1:
+      enable: true
+      name: roller
+      gear: 1.0
+      invert: false
+      offset_deg: 0.0
+      pos_min_deg: 0.0
+      pos_max_deg: 0.0
+      vel_max_rpm: 0.0
+      acc_max_rpm_s: 0.0
+      cur_max_ma: 0.0
+      follow_err_deg: 0.0
+      temp_max: 80
+      stream_timeout_ms: 100
+      custom_gains: false
+      gains:
+        pos_kp: 22.38
+        pos_ki: 4.764
+        pos_kd: 0.00612
+        pos_i_max: 8.2958
+        vel_ff: 1.0
+        vel_kp: 0.090714
+        vel_ki: 0.0078633
+        vel_kd: 0.00015883
+        vel_i_max: 1.645
+      homing:
+        method: none
+        auto: false
+        required: false
+        direction: -1
+        speed_rpm: 10.0
+        current_ma: 2000.0
+        detect_ms: 200
+        timeout_s: 10.0
+        position_deg: 0.0
+        after_move: false
+        after_position_deg: 0.0
+
+    # robomas4：CAN1 ESC ID 4
+    robomas4:
+      enable: true
+      name: lift
+      gear: 19.2032
+      invert: false
+      offset_deg: 0.0
+      pos_min_deg: 0.0
+      pos_max_deg: 0.0
+      vel_max_rpm: 0.0
+      acc_max_rpm_s: 0.0
+      cur_max_ma: 0.0
+      follow_err_deg: 0.0
+      temp_max: 80
+      stream_timeout_ms: 100
+      custom_gains: false
+      gains:
+        pos_kp: 22.38
+        pos_ki: 4.764
+        pos_kd: 0.00612
+        pos_i_max: 0.432001
+        vel_ff: 1.0
+        vel_kp: 1.742
+        vel_ki: 0.151001
+        vel_kd: 0.00305004
+        vel_i_max: 1.645
+      homing:
+        method: none
+        auto: false
+        required: false
+        direction: -1
+        speed_rpm: 10.0
+        current_ma: 2000.0
+        detect_ms: 200
+        timeout_s: 10.0
+        position_deg: 0.0
+        after_move: false
+        after_position_deg: 0.0
+
+    # robomas7：CAN1 ESC ID 7
+    robomas7:
+      enable: true
+      name: arm
+      gear: 19.2032
+      invert: false
+      offset_deg: 0.0
+      pos_min_deg: 2.0
+      pos_max_deg: 170.0
+      vel_max_rpm: 30.0
+      acc_max_rpm_s: 300.0
+      cur_max_ma: 10000.0
+      follow_err_deg: 20.0
+      temp_max: 80
+      stream_timeout_ms: 100
+      custom_gains: false
+      gains:
+        pos_kp: 22.38
+        pos_ki: 4.764
+        pos_kd: 0.00612
+        pos_i_max: 0.432001
+        vel_ff: 1.0
+        vel_kp: 1.742
+        vel_ki: 0.151001
+        vel_kd: 0.00305004
+        vel_i_max: 1.645
+      homing:
+        method: hard_stop
+        auto: true
+        required: true
+        direction: -1
+        speed_rpm: 5.0
+        current_ma: 1500.0
+        detect_ms: 200
+        timeout_s: 15.0
+        position_deg: 0.0
+        after_move: true
+        after_position_deg: 5.0
+
+    # ---- 鰯（例。使うときは enable: true にして、基板に合わせて書き換える）
+    iwashi1:
+      enable: false
+      name: iwashi1
+      bus: 3
+      board: 1
+      cur_limit: 3.0
+      vel_max: 500.0
+      acc_max: 5000.0
+      homing:
+        method: none
+        auto: false
+        required: false
+        direction: -1
+        speed_rpm: 100.0
+        current_ma: 1000.0
+        timeout_s: 10.0
+        position_deg: 0.0
+        after_move: false
+        after_position_deg: 0.0
