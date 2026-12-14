@@ -77,7 +77,7 @@ actuator_controller:
     # robomas1：CAN1 ESC ID 1
     robomas1:
       enable: true
-      name: roller
+      name: FR
       gear: 1.0
       invert: false
       offset_deg: 0.0
@@ -113,11 +113,11 @@ actuator_controller:
         after_move: false
         after_position_deg: 0.0
 
-    # robomas4：CAN1 ESC ID 4
-    robomas4:
+    # robomas2：CAN1 ESC ID 2
+    robomas2:
       enable: true
-      name: lift
-      gear: 19.2032
+      name: FL
+      gear: 1.0
       invert: false
       offset_deg: 0.0
       pos_min_deg: 0.0
@@ -133,11 +133,11 @@ actuator_controller:
         pos_kp: 22.38
         pos_ki: 4.764
         pos_kd: 0.00612
-        pos_i_max: 0.432001
+        pos_i_max: 8.2958
         vel_ff: 1.0
-        vel_kp: 1.742
-        vel_ki: 0.151001
-        vel_kd: 0.00305004
+        vel_kp: 0.090714
+        vel_ki: 0.0078633
+        vel_kd: 0.00015883
         vel_i_max: 1.645
       homing:
         method: none
@@ -152,19 +152,18 @@ actuator_controller:
         after_move: false
         after_position_deg: 0.0
 
-    # robomas7：CAN1 ESC ID 7
-    robomas7:
+    robomas3:
       enable: true
-      name: arm
-      gear: 19.2032
+      name: BR
+      gear: 1.0
       invert: false
       offset_deg: 0.0
-      pos_min_deg: 2.0
-      pos_max_deg: 170.0
-      vel_max_rpm: 30.0
-      acc_max_rpm_s: 300.0
-      cur_max_ma: 10000.0
-      follow_err_deg: 20.0
+      pos_min_deg: 0.0
+      pos_max_deg: 0.0
+      vel_max_rpm: 0.0
+      acc_max_rpm_s: 0.0
+      cur_max_ma: 0.0
+      follow_err_deg: 0.0
       temp_max: 80
       stream_timeout_ms: 100
       custom_gains: false
@@ -172,24 +171,62 @@ actuator_controller:
         pos_kp: 22.38
         pos_ki: 4.764
         pos_kd: 0.00612
-        pos_i_max: 0.432001
+        pos_i_max: 8.2958
         vel_ff: 1.0
-        vel_kp: 1.742
-        vel_ki: 0.151001
-        vel_kd: 0.00305004
+        vel_kp: 0.090714
+        vel_ki: 0.0078633
+        vel_kd: 0.00015883
         vel_i_max: 1.645
       homing:
-        method: hard_stop
-        auto: true
-        required: true
+        method: none
+        auto: false
+        required: false
         direction: -1
-        speed_rpm: 5.0
-        current_ma: 1500.0
+        speed_rpm: 10.0
+        current_ma: 2000.0
         detect_ms: 200
-        timeout_s: 15.0
+        timeout_s: 10.0
         position_deg: 0.0
-        after_move: true
-        after_position_deg: 5.0
+        after_move: false
+        after_position_deg: 0.0
+
+    robomas4:
+      enable: true
+      name: BL
+      gear: 1.0
+      invert: false
+      offset_deg: 0.0
+      pos_min_deg: 0.0
+      pos_max_deg: 0.0
+      vel_max_rpm: 0.0
+      acc_max_rpm_s: 0.0
+      cur_max_ma: 0.0
+      follow_err_deg: 0.0
+      temp_max: 80
+      stream_timeout_ms: 100
+      custom_gains: false
+      gains:
+        pos_kp: 22.38
+        pos_ki: 4.764
+        pos_kd: 0.00612
+        pos_i_max: 8.2958
+        vel_ff: 1.0
+        vel_kp: 0.090714
+        vel_ki: 0.0078633
+        vel_kd: 0.00015883
+        vel_i_max: 1.645
+      homing:
+        method: none
+        auto: false
+        required: false
+        direction: -1
+        speed_rpm: 10.0
+        current_ma: 2000.0
+        detect_ms: 200
+        timeout_s: 10.0
+        position_deg: 0.0
+        after_move: false
+        after_position_deg: 0.0
 
     # ---- 鰯（例。使うときは enable: true にして、基板に合わせて書き換える）
     iwashi1:

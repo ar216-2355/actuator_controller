@@ -17,6 +17,7 @@
 //   ~/save_iwashi (std_srvs/Trigger)                  write the iwashi settings to the Flash of the boards
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/file.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -629,6 +630,16 @@ private:
         port_name_.c_str(), strerror(errno));
       return false;
     }
+    // one node per port: a second reader steals the frames of the first (both lose data and the
+    // controller gets every command twice). The lock goes with the descriptor (close, process exit).
+    if (flock(fd_, LOCK_EX | LOCK_NB) != 0) {
+      RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), 5000,
+        "%s is used by another process (another actuator_controller?), retrying",
+        port_name_.c_str());
+      close(fd_);
+      fd_ = -1;
+      return false;
+    }
     termios t{};
     tcgetattr(fd_, &t);
     cfmakeraw(&t);
@@ -668,7 +679,9 @@ private:
         close_serial(strerror(errno));
         return;
       }
-      if (n == 0) {close_serial("device removed"); return;}
+      // VMIN = VTIME = 0: read() returns 0 (not EAGAIN) when there is nothing to read. A removed
+      // device shows as POLLHUP / POLLERR or EIO above, never as 0 bytes.
+      if (n == 0) {return;}
       decoder_.feed(buf, static_cast<size_t>(n),
         [this](uint8_t type, const uint8_t * p, uint16_t len) {on_frame(type, p, len);});
       if (fd_ < 0) {return;}
@@ -1122,6 +1135,19 @@ private:
     }
     bool rebooted = connected_ && h.tick_ms + 1000 < state_.tick_ms;
     bool first = !connected_;
+    if (first && ever_connected_) {
+      // tells a USB drop (the controller kept running) from a restart of the controller (power, reset)
+      if (h.tick_ms < state_.tick_ms) {
+        RCLCPP_WARN(get_logger(),
+          "reconnected: the controller had restarted (up %.1f s): power or reset",
+          h.tick_ms * 1e-3);
+      } else {
+        RCLCPP_WARN(get_logger(),
+          "reconnected: only the link was lost (controller up %.1f s, %.1f s gap)",
+          h.tick_ms * 1e-3, (h.tick_ms - state_.tick_ms) * 1e-3);
+      }
+    }
+    ever_connected_ = true;
     state_ = h;
     connected_ = true;
     present_ = 0;
@@ -1288,7 +1314,7 @@ private:
         nack_reason(n.reason));
     }
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 500, "%s", text);
-    nacks_.emplace_front(text);
+    nacks_.emplace_front(now(), text);
     if (nacks_.size() > 4) {nacks_.pop_back();}
     if (n.type == RBM_TRAJ_POINTS) {      // the detail cannot always name the trajectory: fail the unconfirmed ones
       for (auto it = goals_.begin(); it != goals_.end(); ) {
@@ -1922,7 +1948,13 @@ private:
         !zero_ready(i) ? "  (not homed)" : "");
     }
     if (connected_) {display_iwashi();}
-    for (const auto & n : nacks_) {std::printf("\033[1;33m%s\033[0m\n", n.c_str());}
+    // recent rejections only (they used to stay on the screen forever and looked current)
+    auto t = now();
+    while (!nacks_.empty() && (t - nacks_.back().first).seconds() > 10.0) {nacks_.pop_back();}
+    for (const auto & n : nacks_) {
+      std::printf("\033[1;33m%s\033[0m  (%.0f s ago)\n", n.second.c_str(),
+        (t - n.first).seconds());
+    }
     std::fflush(stdout);
   }
 
@@ -1960,6 +1992,7 @@ private:
   int fd_ = -1;
   rc::FrameDecoder decoder_;
   bool connected_ = false;
+  bool ever_connected_ = false;   // state_ holds the last state of an earlier connection
   rclcpp::Time last_rx_;
   rbm_state_hdr_t state_{};
   std::array<rbm_joint_state_t, kN> joints_{};
@@ -1973,7 +2006,7 @@ private:
   bool ems_ = false;
   std::list<TrajGoal> goals_;
   uint16_t traj_id_ = 0;
-  std::deque<std::string> nacks_;
+  std::deque<std::pair<rclcpp::Time, std::string>> nacks_;   // recent rejections (display)
   int reopen_count_ = 0, hello_count_ = 0, idle_publish_ = 0;
   int64_t stream_ms_ = 0;
 
